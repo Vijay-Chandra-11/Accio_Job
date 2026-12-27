@@ -1,6 +1,8 @@
 # Twiggy Genie — AI Food Ordering Over MCP
 
-**Live Backend + MCP Endpoint:** `https://twiggy-genie-api-7y5a.onrender.com` (`POST /api/eval/token`, `POST /mcp`, `GET /health`)
+- **Live Web App (Vercel):** https://acciojob-web.vercel.app
+- **Live API & MCP Server (Render):** https://twiggy-genie-api-7y5a.onrender.com (`POST /api/eval/token`, `POST /mcp`, `GET /health`)
+- **Public GitHub Repo:** https://github.com/Vijay-Chandra-11/Accio_Job
 
 **Twiggy Genie** is an MCP-native food commerce platform, remote Streamable HTTP MCP server, and Glass-Box AI ordering agent built around a **Zero-Trust Policy Kernel**: *"The LLM proposes, the code disposes."*
 
