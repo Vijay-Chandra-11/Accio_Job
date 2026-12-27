@@ -79,8 +79,24 @@ export default function App() {
 
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [listening, setListening] = useState(false);
+  const [copiedGroupLink, setCopiedGroupLink] = useState(false);
+  const [sharedLinkCode, setSharedLinkCode] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    return new URLSearchParams(window.location.search).get("group");
+  });
   const recognitionRef = useRef<any>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (sharedLinkCode) {
+      apiFetch<any>(`/api/group/${sharedLinkCode}`, null)
+        .then((g) => {
+          setGroupData(g);
+          setShowGroupModal(true);
+        })
+        .catch((err) => setGroupError(err.message));
+    }
+  }, [sharedLinkCode]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -311,7 +327,7 @@ export default function App() {
   }
 
   async function handleLoadGroup() {
-    if (!token || !groupJoinCode.trim()) return;
+    if (!groupJoinCode.trim()) return;
     setGroupError(null);
     try {
       const res = await apiFetch<any>(`/api/group/${groupJoinCode.trim()}`, token);
@@ -322,7 +338,7 @@ export default function App() {
   }
 
   async function handleAddGuest() {
-    if (!token || !groupData) return;
+    if (!groupData) return;
     setGroupError(null);
     try {
       const res = await apiFetch<any>(`/api/group/${groupData.code}/join`, token, {
@@ -336,9 +352,9 @@ export default function App() {
   }
 
   async function handleAddGroupDish() {
-    if (!token || !groupData || !groupDishId.trim()) return;
+    if (!groupData || !groupDishId.trim()) return;
     setGroupError(null);
-    const memberId = groupData.members[0]?.id;
+    const memberId = groupData.members[groupData.members.length - 1]?.id ?? groupData.members[0]?.id;
     try {
       const res = await apiFetch<any>(`/api/group/${groupData.code}/items`, token, {
         method: "POST",
@@ -353,6 +369,100 @@ export default function App() {
     } catch (err: any) {
       setGroupError(err.message);
     }
+  }
+
+  if (sharedLinkCode && groupData && (!token || !user)) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+        <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h1 className="font-bold text-lg flex items-center gap-2">
+              <Users className="h-5 w-5 text-indigo-400" /> Group Order · {groupData.restaurant.name}
+            </h1>
+            <button
+              onClick={() => setSharedLinkCode(null)}
+              className="text-xs text-slate-400 hover:text-white cursor-pointer"
+            >
+              Sign in instead
+            </button>
+          </div>
+          <div className="rounded-xl bg-indigo-500/10 border border-indigo-500/30 p-3 text-xs">
+            <div className="font-semibold text-indigo-300">Group Code: {groupData.code}</div>
+            <div className="text-slate-300 mt-1">
+              Shared Safety Intersection: diet=<b>{groupData.shared_policy_intersection.diet}</b>, excluded=[
+              {groupData.shared_policy_intersection.allergens.join(", ") || "none"}]
+            </div>
+          </div>
+          <div className="space-y-1 text-xs">
+            <div className="font-semibold text-slate-300">Members ({groupData.members.length})</div>
+            {groupData.members.map((m: any) => (
+              <div key={m.id} className="text-slate-400">
+                • {m.name} ({m.diet}, allergens: {m.allergens.join(", ") || "none"})
+              </div>
+            ))}
+          </div>
+          <div className="border-t border-slate-800 pt-3 space-y-2 text-xs">
+            <div className="font-semibold">Join as Friend</div>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={guestForm.name}
+                onChange={(e) => setGuestForm({ ...guestForm, name: e.target.value })}
+                className="rounded bg-slate-950 border border-slate-800 px-2 py-1.5"
+                placeholder="Your name"
+              />
+              <select
+                value={guestForm.diet}
+                onChange={(e) => setGuestForm({ ...guestForm, diet: e.target.value })}
+                className="rounded bg-slate-950 border border-slate-800 px-2 py-1.5"
+              >
+                {DIETS.map((d) => (
+                  <option key={d}>{d}</option>
+                ))}
+              </select>
+            </div>
+            <button
+              onClick={handleAddGuest}
+              className="rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-3 py-1.5 text-indigo-300 cursor-pointer"
+            >
+              + Join Group
+            </button>
+          </div>
+          <div className="border-t border-slate-800 pt-3 space-y-2 text-xs">
+            <div className="font-semibold">Add Dish (e.g. D0001)</div>
+            <div className="flex gap-2 items-center">
+              <input
+                value={groupDishId}
+                onChange={(e) => setGroupDishId(e.target.value)}
+                placeholder="Dish ID (e.g. D0001)"
+                className="flex-1 rounded bg-slate-950 border border-slate-800 px-2 py-1.5"
+              />
+              <label className="flex items-center gap-1">
+                <input type="checkbox" checked={groupShared} onChange={(e) => setGroupShared(e.target.checked)} />
+                Shared
+              </label>
+              <button
+                onClick={handleAddGroupDish}
+                className="rounded bg-emerald-500 text-slate-950 font-semibold px-3 py-1.5 cursor-pointer"
+              >
+                Add
+              </button>
+            </div>
+          </div>
+          {groupData.items.length > 0 && (
+            <div className="border-t border-slate-800 pt-2 text-xs space-y-1">
+              {groupData.items.map((it: any) => (
+                <div key={it.id} className="flex justify-between">
+                  <span>{it.dish_name} ({it.is_shared ? "Shared" : it.member_name})</span>
+                  <span>₹{it.price}</span>
+                </div>
+              ))}
+              <div className="font-semibold text-right pt-1">Total: ₹{groupData.total_inr}</div>
+            </div>
+          )}
+          {groupError && <div className="text-xs text-rose-400">{groupError}</div>}
+        </div>
+      </div>
+    );
   }
 
   if (!token || !user) {
@@ -975,7 +1085,7 @@ export default function App() {
               </div>
             ) : (
               <div className="space-y-3 text-xs">
-                <div className="rounded-xl bg-indigo-500/10 border border-indigo-500/30 p-3 flex items-center justify-between">
+                <div className="rounded-xl bg-indigo-500/10 border border-indigo-500/30 p-3 flex items-center justify-between gap-2">
                   <div>
                     <div className="font-semibold text-indigo-300">Share Code: {groupData.code}</div>
                     <div className="text-slate-300">
@@ -983,6 +1093,18 @@ export default function App() {
                       {groupData.shared_policy_intersection.allergens.join(", ") || "none"}]
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const url = `${window.location.origin}/?group=${groupData.code}`;
+                      navigator.clipboard?.writeText(url);
+                      setCopiedGroupLink(true);
+                      setTimeout(() => setCopiedGroupLink(false), 2000);
+                    }}
+                    className="shrink-0 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+                  >
+                    {copiedGroupLink ? "Copied!" : "Copy Share Link"}
+                  </button>
                 </div>
 
                 <div className="space-y-1">

@@ -90,6 +90,13 @@ export function createTwiggyMcpServer(db: DbInstance, user: UserProfile): McpSer
         restaurant_id: z.string().describe("Restaurant ID (e.g. 'R001') or restaurant name"),
         include_unsafe: z.boolean().optional().describe("If true, also list blocked dishes with violation reasons"),
       },
+      outputSchema: {
+        ok: z.boolean(),
+        restaurant: z.any(),
+        safe_dishes: z.array(z.any()),
+        filtered_unsafe_count: z.number(),
+        blocked_dishes: z.array(z.any()).optional(),
+      },
     },
     async ({ restaurant_id, include_unsafe }) => {
       const res = getMenu(db, user, restaurant_id, include_unsafe ?? false);
@@ -111,6 +118,11 @@ export function createTwiggyMcpServer(db: DbInstance, user: UserProfile): McpSer
         set_quantity: z.boolean().optional().describe("When true, sets exact quantity instead of incrementing"),
         replace_cart: z.boolean().optional().describe("When true, replaces cart if adding from a different restaurant"),
       },
+      outputSchema: {
+        ok: z.boolean(),
+        action: z.string(),
+        cart: z.any(),
+      },
     },
     async (args) => {
       const res = addToCart(db, user, args, "mcp");
@@ -126,6 +138,16 @@ export function createTwiggyMcpServer(db: DbInstance, user: UserProfile): McpSer
       title: "View Current Cart & Safety Receipt",
       description: "Returns the authenticated user's current cart items, itemized pricing, ETA, and live Safety Receipt.",
       inputSchema: {},
+      outputSchema: {
+        empty: z.boolean(),
+        restaurant: z.any().nullable(),
+        items: z.array(z.any()),
+        subtotal_inr: z.number(),
+        delivery_fee_inr: z.number(),
+        total_inr: z.number(),
+        eta_minutes: z.number().optional(),
+        safety_receipt: z.any().nullable(),
+      },
     },
     async () => {
       const res = viewCart(db, user);
@@ -141,6 +163,16 @@ export function createTwiggyMcpServer(db: DbInstance, user: UserProfile): McpSer
       description:
         "Validates all policy guardrails, computes final total and ETA, and issues a single-use 5-minute confirmation_id required by place_order.",
       inputSchema: {},
+      outputSchema: {
+        ok: z.boolean(),
+        confirmation_id: z.string(),
+        expires_at: z.string(),
+        requires_high_value_confirmation: z.boolean(),
+        delivery_address: z.string(),
+        restaurant: z.any(),
+        items: z.array(z.any()),
+        safety_receipt: z.any(),
+      },
     },
     async () => {
       const res = previewOrder(db, user, "mcp");
@@ -163,6 +195,10 @@ export function createTwiggyMcpServer(db: DbInstance, user: UserProfile): McpSer
           .optional()
           .describe("Must be true to place orders exceeding ₹2,000 after explicit user re-confirmation"),
       },
+      outputSchema: {
+        ok: z.boolean(),
+        order: z.any(),
+      },
     },
     async (args) => {
       const res = placeOrder(db, user, args, "mcp");
@@ -181,6 +217,10 @@ export function createTwiggyMcpServer(db: DbInstance, user: UserProfile): McpSer
       inputSchema: {
         order_id: z.string().describe("Order ID returned by place_order"),
       },
+      outputSchema: {
+        ok: z.boolean(),
+        order: z.any(),
+      },
     },
     async ({ order_id }) => {
       const res = trackOrder(db, user, order_id);
@@ -197,6 +237,12 @@ export function createTwiggyMcpServer(db: DbInstance, user: UserProfile): McpSer
       description: "Cancel an order before it goes OUT_FOR_DELIVERY.",
       inputSchema: {
         order_id: z.string().describe("Order ID to cancel"),
+      },
+      outputSchema: {
+        ok: z.boolean(),
+        order_id: z.string(),
+        status: z.string(),
+        message: z.string(),
       },
     },
     async ({ order_id }) => {

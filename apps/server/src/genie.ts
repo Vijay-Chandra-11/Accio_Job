@@ -417,12 +417,43 @@ async function runLiveLlmAgent(
           continue;
         }
 
+        // Code-level high-value (>₹2,000) double-confirmation barrier even in LLM mode!
+        if (
+          fnName === "place_order" &&
+          session.awaitingConfirmation?.highValueRequired &&
+          !session.awaitingConfirmation.highValueWarned
+        ) {
+          session.awaitingConfirmation.highValueWarned = true;
+          const blocked = {
+            ok: false,
+            error_code: "HIGH_VALUE_RECONFIRM_TURN_REQUIRED",
+            message: `Order total ₹${session.awaitingConfirmation.totalInr} exceeds ₹2,000. Stop and ask the user to confirm one more time in their next reply before calling place_order.`,
+          };
+          messages.push({
+            role: "tool",
+            tool_call_id: tc.id,
+            content: JSON.stringify(blocked),
+          });
+          continue;
+        }
+
         onEvent?.("tool_start", { tool: fnName, args: fnArgs });
         const toolOut = await callMcpTool(client, fnName, fnArgs, traceList);
         onEvent?.("tool_end", traceList[traceList.length - 1]);
 
-        if (fnName === "preview_order" && toolOut.ok) previewObj = toolOut.data;
-        if (fnName === "place_order" && toolOut.ok) orderObj = toolOut.data?.order ?? toolOut.data;
+        if (fnName === "preview_order" && toolOut.ok) {
+          previewObj = toolOut.data;
+          session.awaitingConfirmation = {
+            confirmationId: toolOut.data.confirmation_id,
+            totalInr: toolOut.data.safety_receipt?.totalInr ?? 0,
+            highValueRequired: Boolean(toolOut.data.requires_high_value_confirmation),
+            highValueWarned: session.awaitingConfirmation?.highValueWarned ?? false,
+          };
+        }
+        if (fnName === "place_order" && toolOut.ok) {
+          orderObj = toolOut.data?.order ?? toolOut.data;
+          session.awaitingConfirmation = null;
+        }
 
         messages.push({
           role: "tool",

@@ -217,6 +217,16 @@ describe("MCP Server, Auth Contract & Red-Team Guardrails", () => {
     expect(t2.order).toBeNull();
     expect(t2.cart.items[0].quantity).toBe(2);
 
+    const tSwap = await fetch(`${baseUrl}/api/genie/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ message: "swap for something less spicy", sessionId: "mt_test" }),
+    }).then((r) => r.json() as Promise<any>);
+
+    expect(tSwap.order).toBeNull();
+    expect(tSwap.preview?.confirmation_id).toBeTruthy();
+    expect(tSwap.cart.items[0].spice_level).toBeLessThanOrEqual(t2.cart.items[0].spice_level);
+
     const t3 = await fetch(`${baseUrl}/api/genie/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
